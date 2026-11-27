@@ -1,6 +1,6 @@
-<?php declare(strict_types = 0);
+<?php
 /*
-** Copyright (C) 2001-2024 Zabbix SIA
+** Copyright (C) 2001-2026 Zabbix SIA
 **
 ** This program is free software: you can redistribute it and/or modify it under the terms of
 ** the GNU Affero General Public License as published by the Free Software Foundation, version 3.
@@ -20,10 +20,11 @@
  */
 
 use Modules\TopHostsMonzphere\Includes\CWidgetFieldColumnsList;
+use Zabbix\Widgets\Fields\CWidgetFieldSparkline;
 
 $form = (new CForm())
-	->setId('tophosts_column_edit_form')
-	->setName('tophosts_column')
+	->setId('tophostsmonzphere_column_edit_form')
+	->setName('tophostsmonzphere_column')
 	->addStyle('display: none;')
 	->addVar('action', $data['action'])
 	->addVar('update', 1);
@@ -66,17 +67,7 @@ $form_grid->addItem([
 	)
 ]);
 
-// Static text.
-$form_grid->addItem([
-	(new CLabel(_('Text'), 'text'))->setAsteriskMark()->addClass('js-text-row'),
-	(new CFormField(
-		(new CTextBox('text', $data['text']))
-			->setWidth(ZBX_TEXTAREA_STANDARD_WIDTH)
-			->setAttribute('placeholder', _('Text, supports {INVENTORY.*}, {HOST.*} macros'))
-	))->addClass('js-text-row')
-]);
-
-// Item.
+// Item name.
 $parameters = [
 	'srctbl' => 'items',
 	'srcfld1' => 'name',
@@ -88,7 +79,8 @@ $parameters = [
 		ITEM_VALUE_TYPE_LOG,
 		ITEM_VALUE_TYPE_UINT64,
 		ITEM_VALUE_TYPE_TEXT,
-		ITEM_VALUE_TYPE_BINARY
+		ITEM_VALUE_TYPE_BINARY,
+		ITEM_VALUE_TYPE_JSON
 	]
 ];
 
@@ -117,15 +109,39 @@ $item_select = (new CPatternSelect([
 $scripts[] = $item_select->getPostJS();
 
 $form_grid->addItem([
-	(new CLabel(_('Item name'), 'item_ms'))->setAsteriskMark()->addClass('js-item-row'),
+	(new CLabel(_('Item name'), 'item_ms'))
+		->setAsteriskMark()
+		->addClass('js-item-row'),
 	(new CFormField($item_select))->addClass('js-item-row')
 ]);
 
-// Display value as.
+// Text.
 $form_grid->addItem([
-	(new CLabel(_('Display value as'), 'display_value_as'))->addClass('js-display-value-as-row'),
+	(new CLabel(_('Text'), 'text'))
+		->setAsteriskMark()
+		->addClass('js-text-row'),
 	(new CFormField(
-		(new CRadioButtonList('display_value_as', (int) ($data['display_value_as'] ?? CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC)))
+		(new CTextBox('text', $data['text']))
+			->setWidth(ZBX_TEXTAREA_STANDARD_WIDTH)
+			->setAttribute('placeholder', _('Text, supports {INVENTORY.*}, {HOST.*} macros'))
+	))->addClass('js-text-row')
+]);
+
+// Base color.
+$form_grid->addItem([
+	new CLabel(_('Base color'), 'lbl_base_color'),
+	new CFormField(
+		(new CColorPicker('base_color'))
+			->setColor($data['base_color'])
+			->allowEmpty()
+	)
+]);
+
+// Display item value as.
+$form_grid->addItem([
+	(new CLabel(_('Display item value as'), 'display_value_as'))->addClass('js-display-value-as-row'),
+	(new CFormField(
+		(new CRadioButtonList('display_value_as', (int) $data['display_value_as']))
 			->addValue(_('Numeric'), CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC)
 			->addValue(_('Text'), CWidgetFieldColumnsList::DISPLAY_VALUE_AS_TEXT)
 			->addValue(_('Binary'), CWidgetFieldColumnsList::DISPLAY_VALUE_AS_BINARY)
@@ -133,25 +149,9 @@ $form_grid->addItem([
 	))->addClass('js-display-value-as-row')
 ]);
 
-// Show thumbnail.
-$form_grid->addItem([
-	(new CLabel(_('Show thumbnail'), 'show_thumbnail'))->addClass('js-show-thumbnail-row'),
-	(new CFormField(
-		(new CCheckBox('show_thumbnail'))
-			->setChecked($data['show_thumbnail'] ?? false)
-	))->addClass('js-show-thumbnail-row')
-]);
-
 // Display.
 $form_grid->addItem([
-	(new CLabel(
-		[
-			_('Display'),
-			(makeWarningIcon(_('With this setting only numeric data will be displayed.')))
-				->setId('tophosts-column-display-warning')
-		],
-		'display'
-	))->addClass('js-display-row'),
+	(new CLabel(_('Display'), 'display'))->addClass('js-display-row'),
 	(new CFormField(
 		(new CRadioButtonList('display', (int) $data['display']))
 			->addValue(_('As is'), CWidgetFieldColumnsList::DISPLAY_AS_IS)
@@ -162,59 +162,50 @@ $form_grid->addItem([
 	))->addClass('js-display-row')
 ]);
 
-// Min value.
+// Sparkline.
+$sparkline = (new CWidgetFieldSparklineView(
+	(new CWidgetFieldSparkline('sparkline', _('Sparkline')))
+		->setInType(CWidgetsData::DATA_TYPE_TIME_PERIOD)
+		->acceptDashboard()
+		->acceptWidget()
+		->setValue($data['sparkline'])
+))->setFormName($form->getName());
+
 $form_grid->addItem([
-	(new CLabel(_('Min'), 'min'))->addClass('js-min-row'),
+	$sparkline->getLabel()->addClass('js-sparkline-row'),
+	$sparkline->getView()->addClass('js-sparkline-row')
+]);
+
+$scripts[] = $sparkline->getJavaScript();
+
+// Min.
+$form_grid->addItem([
+	(new CLabel(_('Min'), 'min'))->addClass('js-min-max-row'),
 	(new CFormField(
 		(new CTextBox('min', $data['min']))
 			->setWidth(ZBX_TEXTAREA_FILTER_SMALL_WIDTH)
 			->setAttribute('placeholder', _('calculated'))
-	))->addClass('js-min-row')
+	))->addClass('js-min-max-row')
 ]);
 
-// Max value.
+// Max.
 $form_grid->addItem([
-	(new CLabel(_('Max'), 'max'))->addClass('js-max-row'),
+	(new CLabel(_('Max'), 'max'))->addClass('js-min-max-row'),
 	(new CFormField(
 		(new CTextBox('max', $data['max']))
 			->setWidth(ZBX_TEXTAREA_FILTER_SMALL_WIDTH)
 			->setAttribute('placeholder', _('calculated'))
-	))->addClass('js-max-row')
+	))->addClass('js-min-max-row')
 ]);
 
-// Sparkline configuration.
-if (array_key_exists('sparkline_field', $data)) {
-	$sparkline = (new CWidgetFieldSparklineView($data['sparkline_field']))
-		->setFormName($form->getName());
-
-	foreach ($sparkline->getViewCollection() as ['label' => $label, 'view' => $view, 'class' => $class]) {
-		$form_grid->addItem([
-			$label,
-			(new CFormField($view))->addClass($class)
-		]);
-	}
-
-	$scripts[] = $sparkline->getJavaScript();
-}
-
-// Base color.
-$form_grid->addItem([
-	(new CLabel(_('Base color'), 'lbl_base_color'))->addClass('js-base-color-row'),
-	(new CFormField(
-		(new CColorPicker('base_color'))
-			->setColor($data['base_color'])
-			->allowEmpty()
-	))->addClass('js-base-color-row')
-]);
-
-// Thresholds table.
+// Thresholds.
 $threshold_header_row = [
 	'',
-	(new CColHeader(_('Threshold')))->setWidth('100%'),
-	_('Action')
+	_('Threshold'),
+	(new CColHeader(''))->setWidth('100%')
 ];
 
-$thresholds = (new CDiv(
+$thresholds = (new CDiv([
 	(new CTable())
 		->setId('thresholds_table')
 		->addClass(ZBX_STYLE_TABLE_FORMS)
@@ -223,12 +214,7 @@ $thresholds = (new CDiv(
 			(new CCol(
 				(new CButtonLink(_('Add')))->addClass('element-table-add')
 			))->setColSpan(count($threshold_header_row))
-		))
-))
-	->addClass('table-forms-separator')
-	->setWidth(ZBX_TEXTAREA_STANDARD_WIDTH);
-
-$thresholds->addItem(
+		)),
 	(new CTemplateTag('thresholds-row-tmpl'))
 		->addItem((new CRow([
 			(new CColorPicker('thresholds[#{rowNum}][color]'))
@@ -241,24 +227,31 @@ $thresholds->addItem(
 				->addClass(ZBX_STYLE_BTN_LINK)
 				->addClass('element-table-remove')
 		]))->addClass('form_row'))
-);
+]))
+	->addClass(ZBX_STYLE_TABLE_FORMS_SEPARATOR)
+	->setWidth(ZBX_TEXTAREA_STANDARD_WIDTH);
 
 $form_grid->addItem([
-	(new CLabel([
-		_('Thresholds'),
-		makeWarningIcon(_('This setting applies only to numeric data.'))
-	], 'thresholds_table'))->addClass('js-thresholds-row'),
+	(new CLabel(_('Thresholds'), 'thresholds_table'))->addClass('js-thresholds-row'),
 	(new CFormField($thresholds))->addClass('js-thresholds-row')
 ]);
 
-// Highlights table.
+// Decimal places.
+$form_grid->addItem([
+	(new CLabel(_('Decimal places'), 'decimal_places'))->addClass('js-decimals-row'),
+	(new CFormField(
+		(new CNumericBox('decimal_places', $data['decimal_places'], 2))->setWidth(ZBX_TEXTAREA_NUMERIC_STANDARD_WIDTH)
+	))->addClass('js-decimals-row')
+]);
+
+// Highlights.
 $highlight_header_row = [
 	'',
-	(new CColHeader(_('Regular expression')))->setWidth('100%'),
-	_('Action')
+	_('Regular expression'),
+	(new CColHeader(''))->setWidth('100%')
 ];
 
-$highlights = (new CDiv(
+$highlights = (new CDiv([
 	(new CTable())
 		->setId('highlights_table')
 		->addClass(ZBX_STYLE_TABLE_FORMS)
@@ -267,12 +260,7 @@ $highlights = (new CDiv(
 			(new CCol(
 				(new CButtonLink(_('Add')))->addClass('element-table-add')
 			))->setColSpan(count($highlight_header_row))
-		))
-))
-	->addClass('table-forms-separator')
-	->setWidth(ZBX_TEXTAREA_STANDARD_WIDTH);
-
-$highlights->addItem(
+		)),
 	(new CTemplateTag('highlights-row-tmpl'))
 		->addItem((new CRow([
 			(new CColorPicker('highlights[#{rowNum}][color]'))
@@ -285,108 +273,91 @@ $highlights->addItem(
 				->addClass(ZBX_STYLE_BTN_LINK)
 				->addClass('element-table-remove')
 		]))->addClass('form_row'))
-);
+]))
+	->addClass(ZBX_STYLE_TABLE_FORMS_SEPARATOR)
+	->setWidth(ZBX_TEXTAREA_STANDARD_WIDTH);
 
 $form_grid->addItem([
-	(new CLabel([
-		_('Highlights'),
-		makeWarningIcon(_('This setting applies only to text data.'))
-	], 'highlights_table'))->addClass('js-highlights-row'),
+	(new CLabel(_('Highlights'), 'highlights_table'))->addClass('js-highlights-row'),
 	(new CFormField($highlights))->addClass('js-highlights-row')
 ]);
 
-// Decimal places.
+// Show thumbnail.
 $form_grid->addItem([
-	(new CLabel(_('Decimal places'), 'decimal_places'))->addClass('js-decimal-places-row'),
+	(new CLabel(_('Show thumbnail'), 'show_thumbnail'))->addClass('js-show-thumbnail-row'),
 	(new CFormField(
-		(new CNumericBox('decimal_places', $data['decimal_places'], 2))->setWidth(ZBX_TEXTAREA_NUMERIC_STANDARD_WIDTH)
-	))->addClass('js-decimal-places-row')
+		(new CCheckBox('show_thumbnail'))->setChecked($data['show_thumbnail'])
+	))->addClass('js-show-thumbnail-row')
 ]);
 
-// Advanced configuration fieldset.
-$advanced_config = (new CFormFieldsetCollapsible(_('Advanced configuration')))
-	->setId('advanced_configuration');
-
-// Aggregation function.
-$advanced_config->addItem([
-	new CLabel(
-		[
-			_('Aggregation function'),
-			(makeWarningIcon(_('With this setting only numeric items will be displayed.')))
-				->setId('tophosts-column-aggregate-function-warning')
-		],
-		'column_aggregate_function'
-	),
-	new CFormField(
-		(new CSelect('aggregate_function'))
-			->setId('aggregate_function')
-			->setValue($data['aggregate_function'])
-			->addOptions(CSelect::createOptionsFromArray([
-				AGGREGATE_NONE => CItemHelper::getAggregateFunctionName(AGGREGATE_NONE),
-				AGGREGATE_MIN => CItemHelper::getAggregateFunctionName(AGGREGATE_MIN),
-				AGGREGATE_MAX => CItemHelper::getAggregateFunctionName(AGGREGATE_MAX),
-				AGGREGATE_AVG => CItemHelper::getAggregateFunctionName(AGGREGATE_AVG),
-				AGGREGATE_COUNT => CItemHelper::getAggregateFunctionName(AGGREGATE_COUNT),
-				AGGREGATE_SUM => CItemHelper::getAggregateFunctionName(AGGREGATE_SUM),
-				AGGREGATE_FIRST => CItemHelper::getAggregateFunctionName(AGGREGATE_FIRST),
-				AGGREGATE_LAST => CItemHelper::getAggregateFunctionName(AGGREGATE_LAST)
-			]))
-			->setFocusableElementId('column_aggregate_function')
-	)
-]);
-
-// Time period.
 $time_period_field_view = (new CWidgetFieldTimePeriodView($data['time_period_field']))
 	->setDateFormat(ZBX_FULL_DATE_TIME)
 	->setFromPlaceholder(_('YYYY-MM-DD hh:mm:ss'))
 	->setToPlaceholder(_('YYYY-MM-DD hh:mm:ss'))
-	->setFormName('tophosts_column');
+	->setFormName('tophostsmonzphere_column');
+
+// Advanced configuration.
+$advanced_configuration_fieldset = (new CFormFieldsetCollapsible(_('Advanced configuration')))
+	->setId('advanced-configuration')
+	->addItem([
+		(new CLabel(_('History data'), 'history'))->addClass('js-history-row'),
+		(new CFormField(
+			(new CRadioButtonList('history', (int) $data['history']))
+				->addValue(_('Auto'), CWidgetFieldColumnsList::HISTORY_DATA_AUTO)
+				->addValue(_('History'), CWidgetFieldColumnsList::HISTORY_DATA_HISTORY)
+				->addValue(_('Trends'), CWidgetFieldColumnsList::HISTORY_DATA_TRENDS)
+				->setModern()
+		))->addClass('js-history-row')
+	]);
+
+$advanced_configuration_fieldset
+	->addItem([
+		new CLabel(_('Aggregation function'), 'column_aggregate_function'),
+		new CFormField([
+			(new CSelect('aggregate_function'))
+				->setId('aggregate_function')
+				->setValue($data['aggregate_function'])
+				->addOptions(CSelect::createOptionsFromArray([
+					AGGREGATE_NONE => CItemHelper::getAggregateFunctionName(AGGREGATE_NONE),
+					AGGREGATE_MIN => CItemHelper::getAggregateFunctionName(AGGREGATE_MIN),
+					AGGREGATE_MAX => CItemHelper::getAggregateFunctionName(AGGREGATE_MAX),
+					AGGREGATE_AVG => CItemHelper::getAggregateFunctionName(AGGREGATE_AVG),
+					AGGREGATE_COUNT => CItemHelper::getAggregateFunctionName(AGGREGATE_COUNT),
+					AGGREGATE_SUM => CItemHelper::getAggregateFunctionName(AGGREGATE_SUM),
+					AGGREGATE_FIRST => CItemHelper::getAggregateFunctionName(AGGREGATE_FIRST),
+					AGGREGATE_LAST => CItemHelper::getAggregateFunctionName(AGGREGATE_LAST)
+				]))
+				->setFocusableElementId('column_aggregate_function'),
+			(makeWarningIcon(_('Aggregation function does not affect the sparkline.')))
+				->addClass('js-aggregate-function-warning')
+		])
+	]);
 
 foreach ($time_period_field_view->getViewCollection() as ['label' => $label, 'view' => $view, 'class' => $class]) {
-	$advanced_config->addItem([
+	$advanced_configuration_fieldset->addItem([
 		$label,
 		(new CFormField($view))->addClass($class)
 	]);
 }
 
-$scripts[] = $time_period_field_view->getJavaScript();
-
-// History data.
-$advanced_config->addItem([
-	new CLabel(
-		[
-			_('History data'),
-			(makeWarningIcon(
-				_('This setting applies only to numeric data. Non-numeric data will always be taken from history.')
-			))->setId('tophosts-column-history-data-warning')
-		],
-		'history'
-	),
-	new CFormField(
-		(new CRadioButtonList('history', (int) $data['history']))
-			->addValue(_('Auto'), CWidgetFieldColumnsList::HISTORY_DATA_AUTO)
-			->addValue(_('History'), CWidgetFieldColumnsList::HISTORY_DATA_HISTORY)
-			->addValue(_('Trends'), CWidgetFieldColumnsList::HISTORY_DATA_TRENDS)
-			->setModern()
-	)
-]);
-
-$form_grid->addItem($advanced_config);
-
-$form_grid->addItem(new CScriptTag([
-	'document.forms.tophosts_column.fields = {};',
-	$time_period_field_view->getJavaScript()
-]));
+$form_grid
+	->addItem($advanced_configuration_fieldset)
+	->addItem(new CScriptTag([
+		'document.forms.tophostsmonzphere_column.fields = {};',
+		$time_period_field_view->getJavaScript()
+	]));
 
 $form
 	->addItem($form_grid)
 	->addItem(
 		(new CScriptTag('
-			tophosts_column_edit_form.init('.json_encode([
+			tophostsmonzphere_column_edit_form.init('.json_encode([
 				'form_id' => $form->getId(),
 				'thresholds' => $data['thresholds'],
-				'highlights' => $data['highlights'] ?? [],
-				'thresholds_colors' => $data['thresholds_colors']
+				'highlights' => $data['highlights'],
+				'colors' => $data['colors'],
+				'groupids' => array_key_exists('groupids', $data) ? $data['groupids'] : [],
+				'hostids' => array_key_exists('hostids', $data) ? $data['hostids'] : []
 			], JSON_THROW_ON_ERROR).');
 		'))->setOnDocumentReady()
 	);
@@ -400,7 +371,7 @@ $output = [
 			'title'		=> array_key_exists('edit', $data) ? _('Update') : _('Add'),
 			'keepOpen'	=> true,
 			'isSubmit'	=> true,
-			'action'	=> 'tophosts_column_edit_form.submit(overlay)'
+			'action'	=> 'tophostsmonzphere_column_edit_form.submit();'
 		]
 	]
 ];

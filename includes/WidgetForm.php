@@ -1,6 +1,6 @@
 <?php declare(strict_types = 0);
 /*
-** Copyright (C) 2001-2024 Zabbix SIA
+** Copyright (C) 2001-2026 Zabbix SIA
 **
 ** This program is free software: you can redistribute it and/or modify it under the terms of
 ** the GNU Affero General Public License as published by the Free Software Foundation, version 3.
@@ -16,7 +16,6 @@
 
 namespace Modules\TopHostsMonzphere\Includes;
 
-use Modules\TopHostsMonzphere\Includes\CWidgetFieldColumnsList;
 use Modules\TopHostsMonzphere\Widget;
 
 use Zabbix\Widgets\{
@@ -32,7 +31,8 @@ use Zabbix\Widgets\Fields\{
 	CWidgetFieldMultiSelectOverrideHost,
 	CWidgetFieldRadioButtonList,
 	CWidgetFieldSelect,
-	CWidgetFieldTags
+	CWidgetFieldTags,
+	CWidgetFieldTextBox
 };
 
 /**
@@ -40,13 +40,28 @@ use Zabbix\Widgets\Fields\{
  */
 class WidgetForm extends CWidgetForm {
 
-	private const DEFAULT_HOSTS_COUNT = 10;
 	private const DEFAULT_ORDER_COLUMN = 0;
 
 	private array $field_column_values = [];
 
 	protected function normalizeValues(array $values): array {
 		$values = parent::normalizeValues($values);
+
+		// Backward compatibility: some 7.0-era Top hosts configurations stored the column item as an array
+		// ("columns.N.items.0"). Zabbix 7.4 / 8.0 use the plain string "columns.N.item".
+		if (array_key_exists('columns', $values) && is_array($values['columns'])) {
+			foreach ($values['columns'] as $column_index => $column) {
+				if (!is_array($column) || !array_key_exists('items', $column)) {
+					continue;
+				}
+
+				if (!array_key_exists('item', $column) && is_array($column['items']) && $column['items']) {
+					$values['columns'][$column_index]['item'] = (string) reset($column['items']);
+				}
+
+				unset($values['columns'][$column_index]['items']);
+			}
+		}
 
 		if (array_key_exists('columnsthresholds', $values)) {
 			foreach ($values['columnsthresholds'] as $column_index => $fields) {
@@ -60,8 +75,10 @@ class WidgetForm extends CWidgetForm {
 			}
 		}
 
+		// Apply sortable changes to data.
 		if (array_key_exists('sortorder', $values)) {
 			if (array_key_exists('column', $values) && array_key_exists('columns', $values['sortorder'])) {
+				// Fix selected column index when columns were sorted.
 				$values['column'] = array_search($values['column'], $values['sortorder']['columns'], true);
 			}
 
@@ -87,6 +104,13 @@ class WidgetForm extends CWidgetForm {
 				switch ($value['data']) {
 					case CWidgetFieldColumnsList::DATA_ITEM_VALUE:
 						$this->field_column_values[$key] = $value['name'] === '' ? $value['item'] : $value['name'];
+
+						if (array_key_exists('display', $value)
+								&& $value['display'] == CWidgetFieldColumnsList::DISPLAY_SPARKLINE) {
+							$values['columns'][$key]['sparkline'] = array_key_exists('sparkline', $value)
+								? array_replace(CWidgetFieldColumnsList::SPARKLINE_DEFAULT, $value['sparkline'])
+								: CWidgetFieldColumnsList::SPARKLINE_DEFAULT;
+						}
 						break;
 
 					case CWidgetFieldColumnsList::DATA_HOST_NAME:
@@ -152,11 +176,40 @@ class WidgetForm extends CWidgetForm {
 				: (new CWidgetFieldIntegerBox('show_lines', _('Host limit'), ZBX_MIN_WIDGET_LINES,
 					ZBX_MAX_WIDGET_LINES
 				))
-					->setDefault(self::DEFAULT_HOSTS_COUNT)
+					->setDefault(10)
 					->setFlags(CWidgetField::FLAG_LABEL_ASTERISK)
 			)
 			->addField(
 				new CWidgetFieldMultiSelectOverrideHost()
+			)
+			// Monzphere options.
+			->addField(
+				(new CWidgetFieldCheckBox('show_filter', _('Show filter box')))->setDefault(1)
+			)
+			->addField(
+				(new CWidgetFieldRadioButtonList('value_click', _('Value click'), [
+					Widget::VALUE_CLICK_OPEN => _('Open graph / values'),
+					Widget::VALUE_CLICK_MENU => _('Item menu')
+				]))->setDefault(Widget::VALUE_CLICK_OPEN)
+			)
+			->addField(
+				(new CWidgetFieldCheckBox('hover_graph', _('Graph preview on hover')))->setDefault(1)
+			)
+			->addField(
+				(new CWidgetFieldSelect('hover_period', _('Preview period'), [
+					3600 => _('1 hour'),
+					86400 => _('24 hours'),
+					604800 => _('7 days')
+				]))->setDefault(Widget::DEFAULT_HOVER_PERIOD)
+			)
+			->addField(
+				(new CWidgetFieldCheckBox('url_links', _('Show URLs in text columns as links')))->setDefault(1)
+			)
+			->addField(
+				(new CWidgetFieldCheckBox('column_toggle', _('Show "Columns" menu')))->setDefault(1)
+			)
+			->addField(
+				(new CWidgetFieldTextBox('hidden_columns', _('Columns hidden by default')))->setMaxLength(2048)
 			);
 	}
 }

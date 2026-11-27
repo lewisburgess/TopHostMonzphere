@@ -4,17 +4,12 @@
 	"type": "widget",
 	"name": "Top hosts Monzphere",
 	"namespace": "TopHostsMonzphere",
-	"version": "2.0",
-	"author": "Monzphere",
-	"description": "Displays top N hosts that have the highest or the lowest item value (for example, CPU load) with an option to add progress-bar visualizations, customize report columns, and sort by clicking column headers.",
-	"url": "monzphere.com",
+	"version": "8.0.0-4",
+	"author": "Monzphere / Lewis Burgess",
+	"description": "Zabbix 8.0 Top hosts with sortable headers, filter box, click-through to graphs/values, hover graph preview and URL links. Coexists with the stock Top hosts widget.",
+	"url": "https://github.com/lewisburgess/TopHostMonzphere",
 	"widget": {
 		"js_class": "CWidgetTopHostsMonzphere",
-		"size": {
-			"width": 12,
-			"height": 5
-		},
-		"refresh_rate": 60,
 		"in": {
 			"hostids": {
 				"type": "_hostids"
@@ -33,13 +28,33 @@
 		]
 	},
 	"actions": {
-		"widget.tophostsmonzphere.view": {
-			"class": "WidgetViewMonzphere"
+		"widget.tophostsmonzphere.binary_value.get": {
+			"class": "BinaryValueGet",
+			"layout": "layout.json"
 		},
 		"widget.tophostsmonzphere.column.edit": {
 			"class": "ColumnEditMonzphere",
 			"view": "column.edit",
 			"layout": "layout.json"
+		},
+		"widget.tophostsmonzphere.image_value.get": {
+			"class": "ImageValueGet",
+			"layout": "layout.image"
+		},
+		"widget.tophostsmonzphere.value.check": {
+			"class": "ValueCheck",
+			"layout": "layout.json"
+		},
+		"widget.tophostsmonzphere.item.preview": {
+			"class": "ItemPreview",
+			"layout": "layout.json"
+		},
+		"widget.tophostsmonzphere.columns.update": {
+			"class": "ColumnsUpdate",
+			"layout": "layout.json"
+		},
+		"widget.tophostsmonzphere.view": {
+			"class": "WidgetViewMonzphere"
 		}
 	},
 	"assets": {

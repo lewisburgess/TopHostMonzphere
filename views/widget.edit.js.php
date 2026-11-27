@@ -1,6 +1,6 @@
 <?php declare(strict_types = 0);
 /*
-** Copyright (C) 2001-2024 Zabbix SIA
+** Copyright (C) 2001-2026 Zabbix SIA
 **
 ** This program is free software: you can redistribute it and/or modify it under the terms of
 ** the GNU Affero General Public License as published by the Free Software Foundation, version 3.
@@ -17,61 +17,88 @@
 
 window.widget_form = new class extends CWidgetForm {
 
+	/**
+	 * Widget form.
+	 *
+	 * @type {HTMLFormElement}
+	 */
 	#form;
-	#list_columns;
+
+	/**
+	 * Template id.
+	 *
+	 * @type {string}
+	 */
 	#templateid;
-	#column_index;
+
+	/**
+	 * Column list container.
+	 *
+	 * @type {HTMLElement}
+	 */
+	#list_columns;
 
 	init({templateid}) {
 		this.#form = this.getForm();
-		this.#templateid = templateid;
-
 		this.#list_columns = document.getElementById('list_columns');
+		this.#templateid = templateid;
 
 		new CSortable(this.#list_columns.querySelector('tbody'), {
 			selector_handle: 'div.<?= ZBX_STYLE_DRAG_ICON ?>',
 			freeze_end: 1
-		});
+		})
+			.on(CSortable.EVENT_SORT, () => this.registerUpdateEvent());
 
 		this.#list_columns.addEventListener('click', (e) => this.#processColumnsAction(e));
+
+		this.ready();
 	}
 
 	#processColumnsAction(e) {
 		const target = e.target;
+		const form_fields = getFormFields(this.#form);
 
+		let column_index;
 		let column_popup;
 
 		switch (target.getAttribute('name')) {
 			case 'add':
-				this.#column_index = this.#list_columns.querySelectorAll('tr').length;
+				column_index = this.#list_columns.querySelectorAll('tr').length;
 
 				column_popup = PopUp(
 					'widget.tophostsmonzphere.column.edit',
-					{templateid: this.#templateid},
+					{
+						templateid: this.#templateid,
+						groupids: form_fields.groupids,
+						hostids: form_fields.hostids
+					},
 					{
 						dialogueid: 'tophostsmonzphere-column-edit-overlay',
 						dialogue_class: 'modal-popup-generic'
 					}
 				).$dialogue[0];
-				column_popup.addEventListener('dialogue.submit', (e) => this.#updateColumns(e));
-				column_popup.addEventListener('dialogue.close', this.#removeColorpicker);
+
+				column_popup.addEventListener('dialogue.submit', (e) => this.#updateColumns(column_index, e.detail));
 				break;
 
 			case 'edit':
-				const form_fields = getFormFields(this.#form);
-
-				this.#column_index = target.closest('tr').querySelector('[name="sortorder[columns][]"]').value;
+				column_index = target.closest('tr').querySelector('[name="sortorder[columns][]"]').value;
 
 				column_popup = PopUp(
 					'widget.tophostsmonzphere.column.edit',
-					{...form_fields.columns[this.#column_index], edit: 1, templateid: this.#templateid},
 					{
+						...form_fields.columns[column_index],
+						edit: 1,
+						templateid: this.#templateid,
+						groupids: form_fields.groupids,
+						hostids: form_fields.hostids
+					}, {
 						dialogueid: 'tophostsmonzphere-column-edit-overlay',
 						dialogue_class: 'modal-popup-generic'
 					}
-				).$dialogue[0];
-				column_popup.addEventListener('dialogue.submit', (e) => this.#updateColumns(e));
-				column_popup.addEventListener('dialogue.close', this.#removeColorpicker);
+					).$dialogue[0];
+
+				column_popup.addEventListener('dialogue.submit', (e) => this.#updateColumns(column_index, e.detail));
 				break;
 
 			case 'remove':
@@ -81,62 +108,55 @@ window.widget_form = new class extends CWidgetForm {
 		}
 	}
 
-	#updateColumns(e) {
-		const data = e.detail;
+	#updateColumns(column_index, data) {
+		this.#list_columns.querySelectorAll(`[name^="columns[${column_index}]["]`).forEach(node => node.remove());
 
 		if (data.edit) {
-			this.#form.querySelectorAll(`[name^="columns[${this.#column_index}][`)
-				.forEach((node) => node.remove());
-
 			delete data.edit;
 		}
 		else {
-			this.#addVar(`sortorder[columns][]`, this.#column_index);
+			this.#addVar(`sortorder[columns][]`, column_index);
 		}
 
-		if (data.thresholds) {
-			for (const [key, value] of Object.entries(data.thresholds)) {
-				this.#addVar(`columns[${this.#column_index}][thresholds][${key}][color]`, value.color);
-				this.#addVar(`columns[${this.#column_index}][thresholds][${key}][threshold]`, value.threshold);
-			}
-
-			delete data.thresholds;
-		}
-
-		if (data.highlights) {
-			for (const [key, value] of Object.entries(data.highlights)) {
-				this.#addVar(`columns[${this.#column_index}][highlights][${key}][color]`, value.color);
-				this.#addVar(`columns[${this.#column_index}][highlights][${key}][pattern]`, value.pattern);
-			}
-
-			delete data.highlights;
-		}
-
-		if (data.time_period) {
-			for (const [key, value] of Object.entries(data.time_period)) {
-				this.#addVar(`columns[${this.#column_index}][time_period][${key}]`, value);
-			}
-
-			delete data.time_period;
-		}
-
-		if (data.sparkline) {
-			for (const [key, value] of Object.entries(data.sparkline)) {
-				if (typeof value === 'object' && value !== null) {
-					for (const [subkey, subvalue] of Object.entries(value)) {
-						this.#addVar(`columns[${this.#column_index}][sparkline][${key}][${subkey}]`, subvalue);
+		for (const [data_key, data_value] of Object.entries(data)) {
+			switch (data_key) {
+				case 'thresholds':
+					for (const [key, value] of Object.entries(data_value)) {
+						this.#addVar(`columns[${column_index}][thresholds][${key}][color]`, value.color);
+						this.#addVar(`columns[${column_index}][thresholds][${key}][threshold]`, value.threshold);
 					}
-				}
-				else {
-					this.#addVar(`columns[${this.#column_index}][sparkline][${key}]`, value);
-				}
+					break;
+
+				case 'highlights':
+					for (const [key, value] of Object.entries(data_value)) {
+						this.#addVar(`columns[${column_index}][highlights][${key}][color]`, value.color);
+						this.#addVar(`columns[${column_index}][highlights][${key}][pattern]`, value.pattern);
+					}
+					break;
+
+				case 'time_period':
+					for (const [key, value] of Object.entries(data_value)) {
+						this.#addVar(`columns[${column_index}][time_period][${key}]`, value);
+					}
+					break;
+
+				case 'sparkline':
+					for (const [key, value] of Object.entries(data_value)) {
+						if (key === 'time_period') {
+							for (const [k, v] of Object.entries(value)) {
+								this.#addVar(`columns[${column_index}][sparkline][time_period][${k}]`, v);
+							}
+						}
+						else {
+							this.#addVar(`columns[${column_index}][sparkline][${key}]`, value);
+						}
+					}
+					break;
+
+				default:
+					this.#addVar(`columns[${column_index}][${data_key}]`, data_value);
+					break;
 			}
-
-			delete data.sparkline;
-		}
-
-		for (const [key, value] of Object.entries(data)) {
-			this.#addVar(`columns[${this.#column_index}][${key}]`, value);
 		}
 
 		this.reload();
@@ -148,10 +168,5 @@ window.widget_form = new class extends CWidgetForm {
 		input.setAttribute('name', name);
 		input.setAttribute('value', value);
 		this.#form.appendChild(input);
-	}
-
-	// Need to remove function after sub-popups auto close.
-	#removeColorpicker() {
-		$('#color_picker').hide();
 	}
 };

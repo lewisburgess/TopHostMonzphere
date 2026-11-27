@@ -1,6 +1,6 @@
 <?php declare(strict_types = 0);
 /*
-** Copyright (C) 2001-2024 Zabbix SIA
+** Copyright (C) 2001-2026 Zabbix SIA
 **
 ** This program is free software: you can redistribute it and/or modify it under the terms of
 ** the GNU Affero General Public License as published by the Free Software Foundation, version 3.
@@ -18,228 +18,360 @@ use Modules\TopHostsMonzphere\Includes\CWidgetFieldColumnsList;
 
 ?>
 
-window.tophosts_column_edit_form = new class {
+window.tophostsmonzphere_column_edit_form = new class {
 
+	/**
+	 * @type {Overlay}
+	 */
 	#overlay;
-	#dialogue;
-	#form;
-	#thresholds_table;
-	#highlights_table;
 
-	init({form_id, thresholds, highlights, thresholds_colors}) {
-		this.#form = document.getElementById(form_id);
+	/**
+	 * @type {HTMLElement}
+	 */
+	#dialogue;
+
+	/**
+	 * @type {HTMLFormElement}
+	 */
+	#form;
+
+	init({form_id, thresholds, highlights, colors, groupids, hostids}) {
 		this.#overlay = overlays_stack.getById('tophostsmonzphere-column-edit-overlay');
 		this.#dialogue = this.#overlay.$dialogue[0];
+		this.#form = document.getElementById(form_id);
 
-		this.#thresholds_table = document.getElementById('thresholds_table');
-		this.#highlights_table = document.getElementById('highlights_table');
+		const inputs = this.#form.querySelectorAll('[name="data"], [name="aggregate_function"], [name="display"], '
+			+ '[name="history"], [name="display_value_as"]');
 
-		// Attach event listeners.
-		for (const element_name of ['data', 'display_value_as', 'display', 'aggregate_function', 'history']) {
-			const element = this.#form.querySelector(`[name="${element_name}"]`);
-			if (element) {
-				if (element.tagName === 'Z-SELECT') {
-					element.addEventListener('change', () => this.#updateForm());
-				}
-				else {
-					for (const radio of this.#form.querySelectorAll(`[name="${element_name}"]`)) {
-						radio.addEventListener('change', () => this.#updateForm());
-					}
-				}
-			}
+		for (const input of inputs) {
+			input.addEventListener('change', () => this.#updateForm());
 		}
 
-		colorPalette.setThemeColors(thresholds_colors);
+		this.#form.addEventListener('change', ({target}) => {
+			if (target.matches('[type="text"]')) {
+				target.value = target.value.trim();
+			}
+		});
+
+		// Initialize item multiselect.
+		$('#item').on('change', () => {
+			const ms_item_data = jQuery('#item').multiSelect('getData');
+
+			if (ms_item_data.length > 0) {
+				this.#overlay.setLoading();
+
+				this.#promiseGetItemType(ms_item_data[0].name, groupids, hostids)
+					.then(type => {
+						if (this.#form.isConnected) {
+							this.#updateFieldDisplayValueAsByType(type);
+							this.#updateForm();
+						}
+					})
+					.finally(() => {
+						this.#overlay.unsetLoading();
+					});
+			}
+			else {
+				this.#updateForm();
+			}
+		});
+
+		colorPalette.setThemeColors(colors);
+
+		const thresholds_table = document.getElementById('thresholds_table');
 
 		// Initialize thresholds table.
-		this.#thresholds_table.addEventListener('afteradd.dynamicRows', () => this.#updateForm());
-		this.#thresholds_table.addEventListener('afterremove.dynamicRows', () => this.#updateForm());
+		$(thresholds_table)
+			.dynamicRows({
+				rows: thresholds,
+				template: '#thresholds-row-tmpl',
+				allow_empty: true,
+				dataCallback: row_data => {
+					if (!('color' in row_data)) {
+						const color_pickers = this.#form.querySelectorAll(`.${ZBX_STYLE_COLOR_PICKER}`);
+						const used_colors = [];
 
-		$(this.#thresholds_table).dynamicRows({
-			rows: thresholds,
-			template: '#thresholds-row-tmpl',
-			allow_empty: true,
-			dataCallback: (row_data) => {
-				if (!('color' in row_data)) {
-					row_data.color = this.#getNextColor();
+						for (const color_picker of color_pickers) {
+							if (color_picker.color !== '') {
+								used_colors.push(color_picker.color);
+							}
+						}
+
+						row_data.color = colorPalette.getNextColor(used_colors);
+					}
 				}
-			}
-		});
+			})
+			.on('afteradd.dynamicRows', () => this.#updateForm())
+			.on('afterremove.dynamicRows', () => this.#updateForm());
+
+		const highlights_table = document.getElementById('highlights_table');
 
 		// Initialize highlights table.
-		this.#highlights_table.addEventListener('afteradd.dynamicRows', () => this.#updateForm());
-		this.#highlights_table.addEventListener('afterremove.dynamicRows', () => this.#updateForm());
+		$(highlights_table)
+			.dynamicRows({
+				rows: highlights,
+				template: '#highlights-row-tmpl',
+				allow_empty: true,
+				dataCallback: row_data => {
+					if (!('color' in row_data)) {
+						const color_pickers = this.#form.querySelectorAll(`.${ZBX_STYLE_COLOR_PICKER}`);
+						const used_colors = [];
 
-		$(this.#highlights_table).dynamicRows({
-			rows: highlights,
-			template: '#highlights-row-tmpl',
-			allow_empty: true,
-			dataCallback: (row_data) => {
-				if (!('color' in row_data)) {
-					row_data.color = this.#getNextColor();
+						for (const color_picker of color_pickers) {
+							if (color_picker.color !== '') {
+								used_colors.push(color_picker.color);
+							}
+						}
+
+						row_data.color = colorPalette.getNextColor(used_colors);
+					}
 				}
-			}
-		});
+			})
+			.on('afteradd.dynamicRows', () => this.#updateForm())
+			.on('afterremove.dynamicRows', () => this.#updateForm());
 
-		// Trim values on change.
-		this.#form.addEventListener('change', (e) => {
-			if (e.target.value) {
-				e.target.value = e.target.value.trim();
-			}
-		}, {capture: true});
+		for (const input of this.#form.querySelectorAll('[type="text"]')) {
+			input.value = input.value.trim();
+		}
 
-		// Initialize form elements accessibility.
+		// Initialize Advanced configuration collapsible.
+		new CFormFieldsetCollapsible(document.getElementById('advanced-configuration'));
+
+		// Initialize form elements.
 		this.#updateForm();
 
 		this.#form.style.display = '';
-		this.#form.querySelector('[name="name"]').focus();
+		this.#overlay.recoverFocus();
 	}
 
-	#getNextColor() {
-		const colors = this.#form.querySelectorAll('.input-color-picker input');
-		const used_colors = [];
+	/**
+	 * Fetch type of item by item name.
+	 *
+	 * @param {string|null} name
+	 * @param {array}       groupids  Host group ids from widget main configuration form fields.
+	 * @param {array}       hostids   Host ids from widget main configuration form fields.
+	 *
+	 * @return {Promise<any>}  Resolved promise will contain item type of first found item of such name,
+	 *                         or null in case of error or if no item is currently selected.
+	 */
+	#promiseGetItemType(name, groupids, hostids) {
+		if (name === null) {
+			return Promise.resolve(null);
+		}
 
-		for (const color of colors) {
-			if (color.value !== '') {
-				used_colors.push(color.value);
+		return ApiCall('item.get', {
+			output: ['value_type'],
+			groupids: groupids.length ? groupids : undefined,
+			hostids: hostids.length ? hostids : undefined,
+			webitems: true,
+			search: {
+				name_resolved: name
+			},
+			limit: 1
+		})
+			.then(response => response.result.length ? parseInt(response.result[0].value_type) : null)
+			.catch(error => {
+				console.log(`Could not get item type: ${error.message}`);
+
+				return null;
+			});
+	}
+
+	#updateFieldDisplayValueAsByType(type) {
+		let display_value_as;
+
+		switch (type) {
+			case <?= ITEM_VALUE_TYPE_STR ?>:
+			case <?= ITEM_VALUE_TYPE_LOG ?>:
+			case <?= ITEM_VALUE_TYPE_TEXT ?>:
+			case <?= ITEM_VALUE_TYPE_JSON ?>:
+				display_value_as = <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_TEXT ?>;
+				break;
+			case <?= ITEM_VALUE_TYPE_BINARY ?>:
+				display_value_as = <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_BINARY ?>;
+				break;
+			default:
+				display_value_as = <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC ?>;
+				break;
+		}
+
+		for (const input of this.#form.querySelectorAll('[name="display_value_as"]')) {
+			input.checked = input.value == display_value_as;
+		}
+	}
+
+	/**
+	 * Updates widget column configuration form field visibility, enable/disable state and available options.
+	 */
+	#updateForm() {
+		const data_type = this.#form.querySelector('[name="data"]').value;
+
+		const data_type_item_value = data_type == <?= CWidgetFieldColumnsList::DATA_ITEM_VALUE ?>;
+		const data_type_text = data_type == <?= CWidgetFieldColumnsList::DATA_TEXT ?>;
+
+		const display = this.#form.querySelector('[name="display"]:checked').value;
+		const display_bar = display == <?= CWidgetFieldColumnsList::DISPLAY_BAR ?>;
+		const display_indicators = display == <?= CWidgetFieldColumnsList::DISPLAY_INDICATORS ?>;
+		const display_sparkline = display == <?= CWidgetFieldColumnsList::DISPLAY_SPARKLINE ?>;
+
+		const display_item_value_as = this.#form.querySelector('[name="display_value_as"]:checked').value;
+
+		const display_item_value_as_numeric = data_type_item_value
+			&& display_item_value_as == <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC ?>;
+		const display_item_value_as_text = data_type_item_value
+			&& display_item_value_as == <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_TEXT ?>;
+		const display_item_as_binary = data_type_item_value
+			&& display_item_value_as == <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_BINARY ?>;
+
+		// Item name.
+		for (const element of this.#form.querySelectorAll('.js-item-row')) {
+			element.style.display = data_type_item_value ? '' : 'none';
+		}
+
+		$('#item').multiSelect(data_type_item_value ? 'enable' : 'disable');
+
+		// Text.
+		for (const element of this.#form.querySelectorAll('.js-text-row')) {
+			element.style.display = data_type_text ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !data_type_text;
 			}
 		}
 
-		return colorPalette.getNextColor(used_colors);
-	}
-
-	#updateForm() {
-		const data = this.#form.querySelector('[name="data"]').value;
-		const data_item_value = (data == <?= CWidgetFieldColumnsList::DATA_ITEM_VALUE ?>);
-		const data_text = (data == <?= CWidgetFieldColumnsList::DATA_TEXT ?>);
-		const data_host_name = (data == <?= CWidgetFieldColumnsList::DATA_HOST_NAME ?>);
-
-		const display_value_as_el = this.#form.querySelector('[name="display_value_as"]:checked');
-		const display_value_as = display_value_as_el ? parseInt(display_value_as_el.value) : <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC ?>;
-		const display_value_as_numeric = (display_value_as == <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC ?>);
-		const display_value_as_binary = (display_value_as == <?= CWidgetFieldColumnsList::DISPLAY_VALUE_AS_BINARY ?>);
-
-		const display_el = this.#form.querySelector('[name="display"]:checked');
-		const display = display_el ? parseInt(display_el.value) : <?= CWidgetFieldColumnsList::DISPLAY_AS_IS ?>;
-		const display_as_is = (display == <?= CWidgetFieldColumnsList::DISPLAY_AS_IS ?>);
-		const display_sparkline = (display == <?= CWidgetFieldColumnsList::DISPLAY_SPARKLINE ?>);
-
-		const aggregate_function = parseInt(this.#form.querySelector('[name="aggregate_function"]').value);
-		const aggregate_none = (aggregate_function == <?= AGGREGATE_NONE ?>);
-
-		const history_el = this.#form.querySelector('[name="history"]:checked');
-		const history_trends = history_el && (parseInt(history_el.value) == <?= CWidgetFieldColumnsList::HISTORY_DATA_TRENDS ?>);
-
-		// Item name field.
-		for (const element of this.#form.querySelectorAll('.js-item-row')) {
-			element.style.display = data_item_value ? '' : 'none';
-		}
-		$('#item').multiSelect(data_item_value ? 'enable' : 'disable');
-
-		// Text field.
-		for (const element of this.#form.querySelectorAll('.js-text-row')) {
-			element.style.display = data_text ? '' : 'none';
-		}
-
-		// Display value as field.
+		// Display item value as.
 		for (const element of this.#form.querySelectorAll('.js-display-value-as-row')) {
-			element.style.display = data_item_value ? '' : 'none';
+			element.style.display = data_type_item_value ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !data_type_item_value;
+			}
 		}
 
-		// Show thumbnail field.
-		const show_thumbnail_visible = data_item_value && display_value_as_binary;
-		for (const element of this.#form.querySelectorAll('.js-show-thumbnail-row')) {
-			element.style.display = show_thumbnail_visible ? '' : 'none';
-		}
-
-		// Display field.
-		const display_visible = data_item_value && display_value_as_numeric;
+		// Display.
 		for (const element of this.#form.querySelectorAll('.js-display-row')) {
-			element.style.display = display_visible ? '' : 'none';
+			element.style.display = display_item_value_as_numeric ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !display_item_value_as_numeric;
+			}
 		}
 
-		// Min/Max fields.
-		const min_max_visible = data_item_value && display_value_as_numeric && !display_as_is && !display_sparkline;
-		for (const element of this.#form.querySelectorAll('.js-min-row, .js-max-row')) {
-			element.style.display = min_max_visible ? '' : 'none';
-		}
-
-		// Sparkline configuration.
+		// Sparkline.
 		for (const element of this.#form.querySelectorAll('.js-sparkline-row')) {
-			element.style.display = (data_item_value && display_sparkline) ? '' : 'none';
+			element.style.display = display_item_value_as_numeric && display_sparkline ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !(display_item_value_as_numeric && display_sparkline);
+			}
 		}
 
-		// Base color field - visible for all except host name and sparkline.
-		const base_color_visible = !data_host_name && !(data_item_value && display_sparkline);
-		for (const element of this.#form.querySelectorAll('.js-base-color-row')) {
-			element.style.display = base_color_visible ? '' : 'none';
+		this.#form.fields['sparkline[time_period]'].disabled = !(display_item_value_as_numeric && display_sparkline);
+
+		// Min/Max.
+		const show_min_max = display_item_value_as_numeric && (display_bar || display_indicators);
+
+		for (const element of this.#form.querySelectorAll('.js-min-max-row')) {
+			element.style.display = show_min_max ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !show_min_max;
+			}
 		}
 
-		// Thresholds table.
-		const thresholds_visible = data_item_value && display_value_as_numeric;
+		// Thresholds.
 		for (const element of this.#form.querySelectorAll('.js-thresholds-row')) {
-			element.style.display = thresholds_visible ? '' : 'none';
+			element.style.display = display_item_value_as_numeric ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !display_item_value_as_numeric;
+			}
 		}
 
-		// Highlights table.
-		const highlights_visible = (data_item_value && !display_value_as_numeric) || data_text;
+		// Decimal places.
+		for (const element of this.#form.querySelectorAll('.js-decimals-row')) {
+			element.style.display = display_item_value_as_numeric ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !display_item_value_as_numeric;
+			}
+		}
+
+		// Highlights.
 		for (const element of this.#form.querySelectorAll('.js-highlights-row')) {
-			element.style.display = highlights_visible ? '' : 'none';
+			element.style.display = display_item_value_as_text ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !display_item_value_as_text;
+			}
 		}
 
-		// Decimal places field.
-		const decimal_visible = data_item_value && display_value_as_numeric && !display_sparkline;
-		for (const element of this.#form.querySelectorAll('.js-decimal-places-row')) {
-			element.style.display = decimal_visible ? '' : 'none';
+		// Show thumbnail.
+		for (const element of this.#form.querySelectorAll('.js-show-thumbnail-row')) {
+			element.style.display = display_item_as_binary ? '' : 'none';
+
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !display_item_as_binary;
+			}
 		}
 
 		// Advanced configuration.
-		const advanced_config = document.getElementById('advanced_configuration');
-		if (advanced_config) {
-			advanced_config.style.display = data_item_value ? '' : 'none';
+		document.getElementById('advanced-configuration').style.display = data_type_item_value ? '' : 'none';
+
+		// Aggregation function.
+		const aggregation_function_select = document.getElementById('aggregate_function');
+		const aggregation_function = aggregation_function_select.value;
+		const use_aggregation_function = aggregation_function != <?= AGGREGATE_NONE ?>;
+
+		aggregation_function_select.disabled = !data_type_item_value;
+
+		for (const value of [<?= AGGREGATE_MIN ?>, <?= AGGREGATE_MAX ?>, <?= AGGREGATE_AVG ?>, <?= AGGREGATE_SUM ?>]) {
+			const option = aggregation_function_select.getOptionByValue(value);
+
+			if (display_item_value_as_text || display_item_as_binary) {
+				option.hidden = true;
+
+				if (aggregation_function == value) {
+					aggregation_function_select.value = <?= AGGREGATE_NONE ?>;
+				}
+			}
+			else {
+				option.hidden = false;
+			}
 		}
 
-		// Aggregate function field.
-		const aggregate_function_el = this.#form.querySelector('[name="aggregate_function"]');
-		if (aggregate_function_el) {
-			aggregate_function_el.disabled = !data_item_value;
+		const aggregate_function_warning = this.#form.querySelector('.js-aggregate-function-warning');
+		if (aggregate_function_warning != null) {
+			const warning_show = use_aggregation_function && display_sparkline;
+
+			aggregate_function_warning.style.display = warning_show ? '' : 'none';
 		}
 
-		// Time period field.
-		if (this.#form.fields && this.#form.fields.time_period) {
-			this.#form.fields.time_period.disabled = !data_item_value || aggregate_none;
-		}
+		// Time period.
+		this.#form.fields.time_period.disabled = !data_type_item_value || !use_aggregation_function;
+		this.#form.fields.time_period.hidden = !data_type_item_value || !use_aggregation_function;
 
-		// History data field.
-		for (const element of this.#form.querySelectorAll('[name="history"]')) {
-			element.disabled = !data_item_value;
-		}
+		// History data.
+		for (const element of this.#form.querySelectorAll('.js-history-row')) {
+			element.style.display = display_item_value_as_numeric ? '' : 'none';
 
-		// Warning icons.
-		const display_warning = document.getElementById('tophosts-column-display-warning');
-		if (display_warning) {
-			display_warning.style.display = (data_item_value && !display_as_is) ? '' : 'none';
-		}
-
-		const aggregate_warning = document.getElementById('tophosts-column-aggregate-function-warning');
-		if (aggregate_warning) {
-			const aggregate_warning_functions = [<?= AGGREGATE_AVG ?>, <?= AGGREGATE_MIN ?>, <?= AGGREGATE_MAX ?>, <?= AGGREGATE_SUM ?>];
-			aggregate_warning.style.display = (data_item_value && aggregate_warning_functions.includes(aggregate_function)) ? '' : 'none';
-		}
-
-		const history_warning = document.getElementById('tophosts-column-history-data-warning');
-		if (history_warning) {
-			history_warning.style.display = (data_item_value && history_trends) ? '' : 'none';
+			for (const input of element.querySelectorAll('input')) {
+				input.disabled = !display_item_value_as_numeric;
+			}
 		}
 	}
 
-	submit(overlay) {
-		this.#overlay.setLoading();
-
+	submit() {
 		const curl = new Curl(this.#form.getAttribute('action'));
 		const fields = getFormFields(this.#form);
 
-		fetch(curl.getUrl(), {
+		this.#overlay.setLoading();
+
+		this.#post(curl.getUrl(), fields);
+	}
+
+	#post(url, fields) {
+		fetch(url, {
 			method: 'POST',
 			headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
 			body: urlEncodeData(fields)
@@ -250,11 +382,11 @@ window.tophosts_column_edit_form = new class {
 					throw {error: response.error};
 				}
 
-				overlayDialogueDestroy(overlay.dialogueid);
+				overlayDialogueDestroy(this.#overlay.dialogueid);
 
 				this.#dialogue.dispatchEvent(new CustomEvent('dialogue.submit', {detail: response}));
 			})
-			.catch((exception) => {
+			.catch(exception => {
 				for (const element of this.#form.parentNode.children) {
 					if (element.matches('.msg-good, .msg-bad, .msg-warning')) {
 						element.parentNode.removeChild(element);

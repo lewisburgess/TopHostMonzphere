@@ -1,6 +1,6 @@
 <?php declare(strict_types = 0);
 /*
-** Copyright (C) 2001-2024 Zabbix SIA
+** Copyright (C) 2001-2026 Zabbix SIA
 **
 ** This program is free software: you can redistribute it and/or modify it under the terms of
 ** the GNU Affero General Public License as published by the Free Software Foundation, version 3.
@@ -74,6 +74,28 @@ $form
 	->addField(array_key_exists('show_lines', $data['fields'])
 		? new CWidgetFieldIntegerBoxView($data['fields']['show_lines'])
 		: null
+	)
+	->addField(
+		(new CWidgetFieldCheckBoxView($data['fields']['show_filter']))->addClass(ZBX_STYLE_TABLE_FORMS_SEPARATOR)
+	)
+	->addField(
+		new CWidgetFieldRadioButtonListView($data['fields']['value_click'])
+	)
+	->addField(
+		new CWidgetFieldCheckBoxView($data['fields']['hover_graph'])
+	)
+	->addField(
+		new CWidgetFieldSelectView($data['fields']['hover_period'])
+	)
+	->addField(
+		new CWidgetFieldCheckBoxView($data['fields']['url_links'])
+	)
+	->addField(
+		new CWidgetFieldCheckBoxView($data['fields']['column_toggle'])
+	)
+	->addField(
+		(new CWidgetFieldTextBoxView($data['fields']['hidden_columns']))
+			->setPlaceholder(_('comma-separated column names'))
 	)
 	->includeJsFile('widget.edit.js.php')
 	->initFormJs('widget_form.init('.json_encode([

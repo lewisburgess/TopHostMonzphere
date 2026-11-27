@@ -1,54 +1,278 @@
-/* Force table to distribute columns evenly */
-.list-table {
-	table-layout: fixed !important;
-	width: 100% !important;
+/*
+** Top hosts Monzphere - Zabbix 8.0.
+**
+** The theme stylesheets only style the stock widget (div.dashboard-widget-tophosts). Zabbix adds the class
+** "dashboard-widget-<widget id>" to the widget body and edit form, so the stock rules are repeated here for this
+** module's id. Hintbox classes (dashboard-widget-tophosts-hintbox*) are global and reused as-is.
+*/
+
+form.dashboard-widget-tophostsmonzphere #list_columns .text,
+form.dashboard-widget-tophostsmonzphere #column {
+	max-width: 250px;
 }
 
-/* All cells should truncate long content */
-.list-table td,
-.list-table th {
-	overflow: hidden !important;
-	text-overflow: ellipsis !important;
-	white-space: nowrap !important;
-	max-width: 1px !important;
+div.dashboard-widget-tophostsmonzphere .list-table.show-thumbnail tbody td {
+	height: 56px;
+	vertical-align: middle;
 }
 
-/* Links inside cells */
-.list-table td a,
-.list-table td .link-action {
-	display: block !important;
-	overflow: hidden !important;
-	text-overflow: ellipsis !important;
-	white-space: nowrap !important;
+div.dashboard-widget-tophostsmonzphere .list-table tr[data-hostid] {
+	cursor: pointer;
 }
 
-/* Sortable column headers */
-.sortable-monzphere {
+div.dashboard-widget-tophostsmonzphere .btn-thumbnail {
+	overflow: hidden;
+}
+
+div.dashboard-widget-tophostsmonzphere .btn-thumbnail:not(.btn-link) {
+	width: 100px;
+	height: 56px;
+	background: transparent var(--thumbnail) no-repeat center;
+	background-size: cover;
+	border-color: transparent;
+	text-indent: -9999px;
+}
+
+div.dashboard-widget-tophostsmonzphere .btn-thumbnail:not(.btn-link):not(.is-loading) {
+	border: 1px solid rgba(128, 128, 128, 0.3);
+	border-radius: var(--button-border-radius);
+}
+
+div.dashboard-widget-tophostsmonzphere td {
+	height: 20px;
+	padding-top: 5px;
+	padding-bottom: 5px;
+	line-height: 20px;
+}
+
+div.dashboard-widget-tophostsmonzphere .link-action {
+	white-space: nowrap;
+}
+
+div.dashboard-widget-tophostsmonzphere z-bar-gauge,
+div.dashboard-widget-tophostsmonzphere z-sparkline {
+	min-width: 64px;
+	height: 20px;
+}
+
+/* Whole-cell click targets (sparkline / bar gauge). */
+div.dashboard-widget-tophostsmonzphere td.js-thm-click:hover {
+	outline: 1px dotted currentColor;
+	outline-offset: -2px;
+}
+
+/* Sortable column headers (Monzphere addition). */
+div.dashboard-widget-tophostsmonzphere th.sortable-monzphere {
 	cursor: pointer;
 	position: relative;
-	padding-right: 20px !important;
+	padding-right: 18px;
+	user-select: none;
 }
 
-.sortable-monzphere:hover {
-	background-color: rgba(0, 0, 0, 0.05);
+div.dashboard-widget-tophostsmonzphere th.sortable-monzphere:hover {
+	background-color: rgba(128, 128, 128, 0.12);
 }
 
-.sortable-monzphere::after {
-	content: '⇅';
+div.dashboard-widget-tophostsmonzphere th.sortable-monzphere::after {
+	content: '\21C5';
 	position: absolute;
-	right: 8px;
+	right: 4px;
 	top: 50%;
 	transform: translateY(-50%);
-	opacity: 0.5;
+	opacity: 0.4;
+	font-size: 12px;
+}
+
+div.dashboard-widget-tophostsmonzphere th.sortable-monzphere.sort-asc::after {
+	content: '\2191';
+	opacity: 1;
+}
+
+div.dashboard-widget-tophostsmonzphere th.sortable-monzphere.sort-desc::after {
+	content: '\2193';
+	opacity: 1;
+}
+
+/* Filter rows hidden by the filter box. */
+div.dashboard-widget-tophostsmonzphere .thm-table tbody tr[hidden] {
+	display: none !important;
+}
+
+/* Filter bar + sticky header. --thm-bg is set from the theme's table background by the widget JS. */
+div.dashboard-widget-tophostsmonzphere .thm-toolbar {
+	position: sticky;
+	top: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	box-sizing: border-box;
+	padding: 3px 5px;
+	background-color: var(--thm-bg, transparent);
+}
+
+div.dashboard-widget-tophostsmonzphere .thm-toolbar input[type="search"] {
+	flex: 0 1 260px;
+	min-width: 80px;
+}
+
+div.dashboard-widget-tophostsmonzphere .thm-table thead th {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background-color: var(--thm-bg, transparent);
+}
+
+div.dashboard-widget-tophostsmonzphere .thm-table.thm-has-toolbar thead th {
+	top: 30px;
+}
+
+/* Hover graph preview ("mini modal"). Uses Zabbix's .overlay-dialogue for themed background, border and shadow. */
+.thm-preview.overlay-dialogue {
+	position: fixed;
+	z-index: 1010;
+	box-sizing: border-box;
+	width: 360px;
+	min-height: 120px;
+	padding: 8px 10px;
+}
+
+.thm-preview.is-loading {
+	min-height: 200px;
+}
+
+.thm-preview-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 6px;
+}
+
+.thm-preview-title {
+	flex: 1 1 auto;
+	overflow: hidden;
+	font-weight: bold;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.thm-preview-value {
+	flex: 0 0 auto;
 	font-size: 14px;
+	font-weight: bold;
+	white-space: nowrap;
 }
 
-.sortable-monzphere.sort-asc::after {
-	content: '↑';
-	opacity: 1;
+.thm-preview-graph {
+	height: 110px;
+	border-bottom: 1px solid rgba(128, 128, 128, 0.3);
 }
 
-.sortable-monzphere.sort-desc::after {
-	content: '↓';
-	opacity: 1;
+.thm-preview-graph svg {
+	display: block;
+	width: 100%;
+	height: 110px;
+	overflow: visible;
+}
+
+.thm-preview-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	vector-effect: non-scaling-stroke;
+}
+
+.thm-preview-area {
+	fill: currentColor;
+	opacity: 0.15;
+	stroke: none;
+}
+
+.thm-preview-stats {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	margin: 6px 0;
+	white-space: nowrap;
+}
+
+.thm-preview-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.thm-preview-periods button {
+	margin-right: 8px;
+}
+
+.thm-preview-periods button.is-active {
+	font-weight: bold;
+	text-decoration: none;
+}
+
+.thm-preview-links a + a {
+	margin-left: 12px;
+}
+
+/* Column show/hide (Columns menu). */
+div.dashboard-widget-tophostsmonzphere .thm-table .thm-col-hidden {
+	display: none;
+}
+
+div.dashboard-widget-tophostsmonzphere .thm-toolbar .thm-columns-btn {
+	margin-left: auto;
+	flex: 0 0 auto;
+	height: 24px;
+	line-height: 22px;
+	padding: 0 8px;
+}
+
+div.dashboard-widget-tophostsmonzphere .thm-toolbar .thm-columns-btn.thm-columns-active {
+	font-weight: bold;
+}
+
+.thm-columns-menu.overlay-dialogue {
+	position: fixed;
+	z-index: 1000;
+	min-width: 180px;
+	max-width: 320px;
+	max-height: min(70vh, 480px);
+	overflow-y: auto;
+	padding: 6px 0;
+	box-sizing: border-box;
+}
+
+.thm-columns-menu .thm-columns-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.thm-columns-menu .thm-columns-list label {
+	display: block;
+	padding: 3px 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+.thm-columns-menu .thm-columns-list label:has(input:disabled) {
+	cursor: default;
+	opacity: .7;
+}
+
+.thm-columns-menu .thm-columns-list input {
+	margin: 0 6px 0 0;
+	vertical-align: middle;
+}
+
+.thm-columns-menu .thm-columns-actions {
+	display: flex;
+	gap: 12px;
+	margin-top: 6px;
+	padding: 6px 12px 0;
+	border-top: 1px solid rgba(128, 128, 128, .35);
 }

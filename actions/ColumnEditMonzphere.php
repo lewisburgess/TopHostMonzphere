@@ -1,6 +1,6 @@
 <?php declare(strict_types = 0);
 /*
-** Copyright (C) 2001-2024 Zabbix SIA
+** Copyright (C) 2001-2026 Zabbix SIA
 **
 ** This program is free software: you can redistribute it and/or modify it under the terms of
 ** the GNU Affero General Public License as published by the Free Software Foundation, version 3.
@@ -39,21 +39,23 @@ class ColumnEditMonzphere extends CController {
 		$fields = [
 			'name' =>				'string',
 			'data' =>				'int32',
+			'text' =>				'string',
 			'item' =>				'string',
+			'base_color' =>			'string',
 			'display_value_as' =>	'int32',
+			'display' =>			'int32',
+			'sparkline' =>			'array',
+			'min' =>				'string',
+			'max' =>				'string',
+			'thresholds' =>			'array',
+			'decimal_places' =>		'string',
+			'highlights' =>			'array',
 			'show_thumbnail' =>		'int32',
 			'aggregate_function' =>	'int32',
 			'time_period' =>		'array',
-			'display' =>			'int32',
 			'history' =>			'int32',
-			'min' =>				'string',
-			'max' =>				'string',
-			'decimal_places' =>		'string',
-			'base_color' =>			'string',
-			'thresholds' =>			'array',
-			'highlights' =>			'array',
-			'sparkline' =>			'array',
-			'text' =>				'string',
+			'groupids' =>			'array',
+			'hostids' =>			'array',
 			'edit' =>				'in 1',
 			'update' =>				'in 1',
 			'templateid' =>			'string'
@@ -80,15 +82,11 @@ class ColumnEditMonzphere extends CController {
 		}
 
 		$input = $this->getInputAll();
+		unset($input['edit'], $input['update'], $input['templateid']);
 
 		$field = new CWidgetFieldColumnsList('columns', '');
 
-		if (!$this->hasInput('edit') && !$this->hasInput('update')) {
-			$input += self::getColumnDefaults();
-		}
-
-		unset($input['edit'], $input['update'], $input['templateid']);
-		$field->setValue([$input]);
+		$field->setValue([$input + self::getColumnDefaults()]);
 
 		$errors = $field->validate(true);
 		array_map('error', $errors);
@@ -107,7 +105,7 @@ class ColumnEditMonzphere extends CController {
 		if (!$this->hasInput('update')) {
 			$data = [
 				'action' => $this->getAction(),
-				'thresholds_colors' => Widget::DEFAULT_COLOR_PALETTE,
+				'colors' => Widget::DEFAULT_COLOR_PALETTE,
 				'templateid' => $this->hasInput('templateid') ? $this->getInput('templateid') : null,
 				'errors' => hasErrorMessages() ? getMessages() : null,
 				'user' => [
@@ -125,56 +123,16 @@ class ColumnEditMonzphere extends CController {
 			$data['time_period_field']->setValue($data['time_period']);
 
 			$this->setResponse(new CControllerResponseData($data));
-
-			return;
 		}
-
-		$number_parser = new CNumberParser(['with_size_suffix' => true, 'with_time_suffix' => true]);
-
-		$thresholds = [];
-
-		if (array_key_exists('thresholds', $input)) {
-			foreach ($input['thresholds'] as $threshold) {
-				$order_threshold = trim($threshold['threshold']);
-
-				if ($order_threshold !== '' && $number_parser->parse($order_threshold) == CParser::PARSE_SUCCESS) {
-					$thresholds[] = $threshold + ['order_threshold' => $number_parser->calcValue()];
-				}
+		else {
+			if (array_key_exists('thresholds', $input)) {
+				$input['thresholds'] = array_values(filterAndSortThresholds($input['thresholds']));
 			}
 
-			unset($input['thresholds']);
-		}
-
-		if ($thresholds) {
-			uasort($thresholds,
-				static function (array $threshold_1, array $threshold_2): int {
-					return $threshold_1['order_threshold'] <=> $threshold_2['order_threshold'];
-				}
+			$this->setResponse(
+				(new CControllerResponseData(['main_block' => json_encode($input, JSON_THROW_ON_ERROR)]))->disableView()
 			);
-
-			$input['thresholds'] = [];
-
-			foreach ($thresholds as $threshold) {
-				unset($threshold['order_threshold']);
-
-				$input['thresholds'][] = $threshold;
-			}
 		}
-
-		// Process highlights
-		if (array_key_exists('highlights', $input)) {
-			$highlights = [];
-			foreach ($input['highlights'] as $highlight) {
-				if (trim($highlight['pattern']) !== '') {
-					$highlights[] = $highlight;
-				}
-			}
-			$input['highlights'] = $highlights;
-		}
-
-		$this->setResponse(
-			(new CControllerResponseData(['main_block' => json_encode($input, JSON_THROW_ON_ERROR)]))->disableView()
-		);
 	}
 
 	/**
@@ -189,8 +147,17 @@ class ColumnEditMonzphere extends CController {
 			$column_defaults = [
 				'name' => '',
 				'data' => CWidgetFieldColumnsList::DATA_ITEM_VALUE,
+				'text' => '',
 				'item' => '',
+				'base_color' => '',
 				'display_value_as' => CWidgetFieldColumnsList::DISPLAY_VALUE_AS_NUMERIC,
+				'display' => CWidgetFieldColumnsList::DISPLAY_AS_IS,
+				'sparkline' => CWidgetFieldColumnsList::SPARKLINE_DEFAULT,
+				'min' => '',
+				'max' => '',
+				'thresholds' => [],
+				'decimal_places' => CWidgetFieldColumnsList::DEFAULT_DECIMAL_PLACES,
+				'highlights' => [],
 				'show_thumbnail' => 0,
 				'aggregate_function' => AGGREGATE_NONE,
 				'time_period' => [
@@ -198,16 +165,7 @@ class ColumnEditMonzphere extends CController {
 						CWidgetField::REFERENCE_DASHBOARD, CWidgetsData::DATA_TYPE_TIME_PERIOD
 					)
 				],
-				'display' => CWidgetFieldColumnsList::DISPLAY_AS_IS,
-				'history' => CWidgetFieldColumnsList::HISTORY_DATA_AUTO,
-				'min' => '',
-				'max' => '',
-				'decimal_places' => CWidgetFieldColumnsList::DEFAULT_DECIMAL_PLACES,
-				'base_color' => '',
-				'text' => '',
-				'thresholds' => [],
-				'highlights' => [],
-				'sparkline' => []
+				'history' => CWidgetFieldColumnsList::HISTORY_DATA_AUTO
 			];
 		}
 
